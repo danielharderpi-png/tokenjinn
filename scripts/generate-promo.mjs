@@ -337,37 +337,254 @@ async function recordPromoVideo(browser, url) {
     },
   });
 
+  const recordStartMs = Date.now();
   const page = await context.newPage();
   await page.goto(url, { waitUntil: 'networkidle' });
   await page.waitForSelector('.token-chip');
-  await page.waitForTimeout(900);
+  // Wait for fonts & emblem image to finish loading
+  await page.evaluate(() => document.fonts.ready);
 
-  // Beat 1: Type a secret message live so pastel token chips & IDs stream in
+  // Inject cinematic promo helpers (camera zoom, smooth cursor, step caption pill)
+  // and slightly compact vertical rhythm so the full app fits cleanly in 1280x720 with zero scroll-jumps.
+  await page.addStyleTag({
+    content: `
+      html, body {
+        overflow: hidden !important;
+        width: 1280px !important;
+        height: 720px !important;
+      }
+      .portfolio-bar {
+        display: none !important;
+      }
+      .page-shell {
+        padding: 16px 24px 16px !important;
+        max-width: 1180px !important;
+        transform-origin: 0 0;
+        will-change: transform;
+      }
+      .hero-header {
+        margin-bottom: 12px !important;
+      }
+      .main-card {
+        padding: 16px 20px !important;
+      }
+      .dial-section {
+        margin-bottom: 12px !important;
+        padding-bottom: 12px !important;
+      }
+      .text-box {
+        min-height: 92px !important;
+        max-height: 108px !important;
+      }
+      .token-output-box, .decoded-output-box {
+        min-height: 92px !important;
+      }
+      .page-footer {
+        display: none !important;
+      }
+
+      /* Smooth promo cursor + click ripple */
+      #promo-cursor {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 24px;
+        height: 24px;
+        pointer-events: none;
+        z-index: 99999;
+        opacity: 0;
+        transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+        filter: drop-shadow(2px 3px 0 rgba(30, 27, 75, 0.35));
+      }
+      .promo-ripple {
+        position: fixed;
+        width: 34px;
+        height: 34px;
+        border-radius: 999px;
+        border: 3px solid #FF5A5F;
+        background: rgba(255, 90, 95, 0.2);
+        pointer-events: none;
+        z-index: 99998;
+        transform: translate(-50%, -50%) scale(0.3);
+        opacity: 1;
+        animation: promoRipple 0.5s ease-out forwards;
+      }
+      @keyframes promoRipple {
+        to {
+          transform: translate(-50%, -50%) scale(1.65);
+          opacity: 0;
+        }
+      }
+
+      /* Unobtrusive neo-brutalist step caption pill */
+      #promo-caption {
+        position: fixed;
+        bottom: 18px;
+        left: 50%;
+        transform: translateX(-50%) translateY(16px);
+        z-index: 99990;
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 18px;
+        background: #1E1B4B;
+        color: #FFFBF5;
+        border: 2.5px solid #1E1B4B;
+        border-radius: 999px;
+        box-shadow: 4px 4px 0 rgba(30, 27, 75, 0.28);
+        font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
+        font-size: 15px;
+        font-weight: 700;
+        letter-spacing: 0.01em;
+        opacity: 0;
+        transition: opacity 0.32s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+        pointer-events: none;
+        white-space: nowrap;
+      }
+      #promo-caption.is-visible {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+      #promo-caption .cap-step {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 12px;
+        font-weight: 700;
+        padding: 3px 9px;
+        border-radius: 999px;
+        color: #1E1B4B;
+        background: #FFB703;
+      }
+      #promo-caption[data-tone="mint"] .cap-step { background: #06D6A0; }
+      #promo-caption[data-tone="coral"] .cap-step { background: #FF5A5F; color: #FFFBF5; }
+      #promo-caption[data-tone="violet"] .cap-step { background: #BDB2FF; }
+    `,
+  });
+
+  // Mount cursor, caption, and immediately set initial zoomed-in camera on .brand-lockup
+  await page.evaluate(() => {
+    const cursor = document.createElement('div');
+    cursor.id = 'promo-cursor';
+    cursor.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+      <path d="M4 2.5L19.5 11.2L12.3 13.1L9.5 20L4 2.5Z" fill="#FFB703" stroke="#1E1B4B" stroke-width="2.2" stroke-linejoin="round"/>
+    </svg>`;
+    document.body.appendChild(cursor);
+
+    const caption = document.createElement('div');
+    caption.id = 'promo-caption';
+    caption.innerHTML = '<span class="cap-step"></span><span class="cap-text"></span>';
+    document.body.appendChild(caption);
+
+    const shell = document.querySelector('.page-shell');
+    const brand = document.querySelector('.brand-lockup');
+    if (shell && brand) {
+      const rect = brand.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const scale = 2.0;
+      const tx = 640 - cx * scale;
+      const ty = 360 - cy * scale;
+      shell.style.transition = 'none';
+      shell.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+    }
+  });
+
+  // Wait 2 animation frames so the zoomed-in banner is painted cleanly before we mark trimStart
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.waitForTimeout(180);
+  const trimStartSec = Math.max(0, (Date.now() - recordStartMs) / 1000);
+
+  const showCaption = async (step, text, tone = 'gold') => {
+    await page.evaluate(
+      ({ step, text, tone }) => {
+        const el = document.getElementById('promo-caption');
+        if (!el) return;
+        el.setAttribute('data-tone', tone);
+        el.querySelector('.cap-step').textContent = step;
+        el.querySelector('.cap-text').textContent = text;
+        el.classList.add('is-visible');
+      },
+      { step, text, tone }
+    );
+  };
+
+  const moveCursorTo = async (selector, clickAfter = false) => {
+    const loc = page.locator(selector).first();
+    const box = await loc.boundingBox();
+    if (!box) return;
+    const x = box.x + box.width * 0.5;
+    const y = box.y + box.height * 0.5;
+    await page.evaluate(
+      ({ x, y }) => {
+        const c = document.getElementById('promo-cursor');
+        if (!c) return;
+        c.style.opacity = '1';
+        c.style.transform = `translate(${x - 4}px, ${y - 3}px)`;
+      },
+      { x, y }
+    );
+    await page.waitForTimeout(580);
+    if (clickAfter) {
+      await page.evaluate(
+        ({ x, y }) => {
+          const r = document.createElement('div');
+          r.className = 'promo-ripple';
+          r.style.left = `${x}px`;
+          r.style.top = `${y}px`;
+          document.body.appendChild(r);
+          setTimeout(() => r.remove(), 550);
+        },
+        { x, y }
+      );
+      await loc.click();
+      await page.waitForTimeout(220);
+    }
+  };
+
+  // --- BEAT 0: Hold zoomed-in on TokenJinn banner (clean thumbnail!) then smoothly zoom out ---
+  await page.waitForTimeout(1150);
+  await page.evaluate(() => {
+    const shell = document.querySelector('.page-shell');
+    if (shell) {
+      shell.style.transition = 'transform 1.15s cubic-bezier(0.22, 1, 0.36, 1)';
+      shell.style.transform = 'translate(0px, 0px) scale(1)';
+    }
+  });
+  await page.waitForTimeout(1300);
+
+  // --- BEAT 1: Type a secret message -> live pastel token slices & token IDs ---
+  await showCaption('STEP 1', 'Type any message → instant LLM token IDs', 'gold');
+  await moveCursorTo('#plain-input', true);
   const input = page.locator('#plain-input');
-  await input.click();
   await input.fill('');
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(220);
   await input.type('Meet me at midnight by the neon arcade! 🧞✨', { delay: 42 });
-  await page.waitForTimeout(1000);
+  await page.waitForTimeout(1050);
 
-  // Beat 2: Add an optional clue and copy the Mystery Link
-  const hint = page.locator('.mystery-hint-input');
-  await hint.click();
-  await hint.type('GPT-4o / o1 flagship dial', { delay: 38 });
-  await page.waitForTimeout(400);
-  await page.click('.btn-mystery');
-  await page.waitForTimeout(900);
+  // --- BEAT 2: Add a clue & copy Shareable Mystery Link ---
+  await showCaption('STEP 2', 'Share a mystery link — hides the tokenizer model!', 'violet');
+  await moveCursorTo('.mystery-hint-input', true);
+  await page.locator('.mystery-hint-input').type('GPT-4o flagship dial', { delay: 40 });
+  await page.waitForTimeout(350);
+  await moveCursorTo('.btn-mystery', true);
+  await page.waitForTimeout(950);
 
-  // Beat 3: Click "Test Wrong Dial" to jump into Decode mode with wrong tokenizer
-  await page.click('button:has-text("Test Wrong Dial")');
+  // --- BEAT 3: Test Wrong Dial -> show garbled mismatch ---
+  await showCaption('STEP 3', 'Wrong tokenizer dial = scrambled gibberish', 'coral');
+  await moveCursorTo('button:has-text("Test Wrong Dial")', true);
   await page.waitForSelector('.decoded-text');
-  await page.waitForTimeout(1900);
+  await page.waitForTimeout(2100);
 
-  // Beat 4: Open the tokenizer dial picker and switch to o200k_base to unlock!
-  await page.click('.picker-trigger');
+  // --- BEAT 4: Spin to the right dial (o200k_base) -> unlock the secret! ---
+  await showCaption('STEP 4', 'Pick the right tokenizer → secret unlocked!', 'mint');
+  await moveCursorTo('.picker-trigger', true);
   await page.waitForSelector('.picker-dropdown');
-  await page.waitForTimeout(650);
-  await page.click('.picker-option:has-text("o200k_base")');
+  await page.waitForTimeout(450);
+  await moveCursorTo('.picker-option:has-text("o200k_base")', true);
+  // Hide cursor cleanly for final hero hold
+  await page.evaluate(() => {
+    const c = document.getElementById('promo-cursor');
+    if (c) c.style.opacity = '0';
+  });
   await page.waitForTimeout(2400);
 
   const video = page.video();
@@ -375,11 +592,15 @@ async function recordPromoVideo(browser, url) {
   const webmPath = await video.path();
 
   const mp4Path = path.join(PROMO_DIR, 'tokenjinn_promo.mp4');
-  console.log('[promo] Transcoding WebM -> H.264 MP4 via ffmpeg-static...');
+  console.log(
+    `[promo] Transcoding WebM -> H.264 MP4 via ffmpeg-static (trimming first ${trimStartSec.toFixed(2)}s)...`
+  );
   const ff = spawnSync(
     ffmpegPath,
     [
       '-y',
+      '-ss',
+      trimStartSec.toFixed(2),
       '-i',
       webmPath,
       '-c:v',
@@ -389,7 +610,7 @@ async function recordPromoVideo(browser, url) {
       '-profile:v',
       'main',
       '-crf',
-      '21',
+      '20',
       '-preset',
       'medium',
       '-movflags',
@@ -416,11 +637,14 @@ async function main() {
   const { server, url } = await startStaticServer(DIST_DIR);
   console.log(`[promo] Serving dist/ at ${url}`);
 
+  const videoOnly = process.argv.includes('--video-only');
   let browser;
   try {
     browser = await launchBrowser();
-    await renderOgBanner(browser);
-    await captureScreenshots(browser, url);
+    if (!videoOnly) {
+      await renderOgBanner(browser);
+      await captureScreenshots(browser, url);
+    }
     await recordPromoVideo(browser, url);
   } finally {
     if (browser) await browser.close();

@@ -269,6 +269,20 @@ export function App() {
     <div className="page-shell">
       <div className="bg-confetti" aria-hidden="true" />
 
+      <div className="portfolio-bar">
+        <a href="/" className="portfolio-link">
+          &larr; TERMINALIO
+        </a>
+        <a
+          href="https://github.com/danielharderpi-png/tokenjinn"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="portfolio-link"
+        >
+          GitHub ↗
+        </a>
+      </div>
+
       <header className="hero-header">
         <div className="brand-lockup">
           <div
@@ -276,20 +290,13 @@ export function App() {
             style={{ transform: `rotate(${ringSpinCount * 72}deg)` }}
             title="TokenJinn Secret Decoder Ring"
           >
-            <svg viewBox="0 0 64 64" width="52" height="52" fill="none">
-              <circle cx="32" cy="32" r="28" fill="#FFB703" stroke="#1E1B4B" strokeWidth="3.5" />
-              <circle
-                cx="32"
-                cy="32"
-                r="20"
-                fill="#7C3AED"
-                stroke="#1E1B4B"
-                strokeWidth="3"
-                strokeDasharray="6 4"
-              />
-              <circle cx="32" cy="32" r="11" fill="#06D6A0" stroke="#1E1B4B" strokeWidth="3" />
-              <circle cx="32" cy="32" r="4" fill="#FFFBF5" stroke="#1E1B4B" strokeWidth="2.5" />
-            </svg>
+            <img
+              src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
+              alt="TokenJinn Secret Decoder Ring Emblem"
+              width={56}
+              height={56}
+              className="decoder-emblem-img"
+            />
           </div>
           <div>
             <h1 className="brand-title">

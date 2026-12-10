@@ -1,6 +1,17 @@
-# TokenJinn
+<p align="center">
+  <img src="./public/icons/icon-192.png" alt="TokenJinn Emblem" width="96" height="96" />
+</p>
 
-**The secret decoder ring for LLM tokenizers.**
+<h1 align="center">TokenJinn</h1>
+
+<p align="center">
+  <strong>The secret decoder ring for LLM tokenizers.</strong><br />
+  <a href="https://helloterminalio.com/tokenjinn">Launch Live App → helloterminalio.com/tokenjinn</a>
+</p>
+
+<p align="center">
+  <img src="./promo/og-banner.png" alt="TokenJinn — Secret Decoder Ring for LLM Tokenizers" width="840" />
+</p>
 
 TokenJinn is a 100% client-side web app that converts human languages into LLM token IDs on the spot — and lets anyone with the right tokenizer model ID decipher them back.
 
@@ -13,6 +24,14 @@ TokenJinn is a 100% client-side web app that converts human languages into LLM t
 - **Shareable Mystery Links**: Copies a compact URL hash (`#m=...`) containing only the token IDs (never the tokenizer model ID) with an optional clue, so the recipient has to pick the right model to decipher it.
 - **Live Token Breakdown & Wrong-Dial Feedback**: Color-coded token slices, multilingual sample presets, and graceful mismatch warnings when decoding with the wrong tokenizer.
 
+## Screenshots & Promo Demo
+
+A reproducible 13-second H.264 walkthrough (`promo/tokenjinn_promo.mp4`) and high-DPI screenshots are included in [`promo/`](./promo/):
+
+| Live Encoding & Token Slices | Wrong-Dial Scramble | Unlocked Secret |
+| :---: | :---: | :---: |
+| ![Encode View](./promo/encode-view.png) | ![Decode Mismatch](./promo/decode-mismatch.png) | ![Decode Reveal](./promo/decode-reveal.png) |
+
 ## Run Locally
 
 ```bash
@@ -24,4 +43,28 @@ npm run dev
 
 ```bash
 npm run build
+```
+
+To build for subpath hosting (such as `https://helloterminalio.com/tokenjinn`):
+
+```bash
+# PowerShell
+$env:VITE_BASE="/tokenjinn/"; npm run build
+
+# Bash / zsh
+VITE_BASE=/tokenjinn/ npm run build
+```
+
+## Reproducible Promo Generator
+
+Regenerate the OG social banner (`promo/og-banner.png`), high-DPI screenshots, and the looping H.264 demo video (`promo/tokenjinn_promo.mp4`) anytime via Playwright + FFmpeg:
+
+```bash
+npm run promo
+```
+
+Pass `--skip-build` to skip rebuilding `dist/` first:
+
+```bash
+npm run promo -- --skip-build
 ```

@@ -55,6 +55,9 @@ export function unpackTokensFromPayload(payload: string): number[] {
       }
     }
   }
+  if (shift > 0) {
+    throw new Error('Corrupted mystery link payload');
+  }
   return tokens;
 }
 
